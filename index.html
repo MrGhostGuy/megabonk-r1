@@ -1446,7 +1446,7 @@ const G={
   bladeT:0,voidHeartT:0,geyserT:7,wellT:8,
   brassAltar:null,brassState:'none',brassChannelT:0,brassSummonT:0,brassTickT:0,
   secretReturnPhase:'explore',golden:null,goldenRollT:60,goldenSpawnedStage:false,
-  goldenCaughtRun:0,metaDefeatedRun:0,bonkText:null,
+  goldenCaughtRun:0,metaDefeatedRun:0,bonkText:null,killsSinceHeart:0,
   metaDrone:{x:0,y:0,atkT:1.1,lungeT:0,lx:0,ly:0,tx:0,ty:0},
   banner:null,choices:[],chest:null,deathStats:null,newAchs:[],
   hintT:0,lowHpPulse:0,orbitA:0,menuT:0
@@ -1506,7 +1506,7 @@ function startRun(){
   G.stageIdx=Math.max(0,STAGES.findIndex(s=>s.id===G.stageId));
   G.loop=0;G.altars=0;G.mythicsGot=0;G.timeDilate=0;G.pSlowT=0;
   G.pullX=0;G.pullY=0;G.phoenixReady=false;G.voidHeartT=0;
-  G.goldenCaughtRun=0;G.metaDefeatedRun=0;G.bonkText=null;G.golden=null;
+  G.goldenCaughtRun=0;G.metaDefeatedRun=0;G.bonkText=null;G.golden=null;G.killsSinceHeart=0;
   G.metaDrone={x:18,y:-18,atkT:1.1,lungeT:0,lx:0,ly:0,tx:0,ty:0};
   G.banner=null;G.newAchs=[];G.hintT=META.seenHint?0:6;G.pendingLevels=0;G.bonusHp=0;G.chest=null;
   computeStats();G.hp=G.st.maxHp;G.shield=G.st.shieldMax;
@@ -2472,6 +2472,10 @@ function damageEnemy(e,dmg,elem,o){
   if(e.hp<=0)killEnemy(e,o.src);
   else if(crit&&dmg>140)G.hitstop=Math.max(G.hitstop,0.035);
 }
+function heartDropChance(){
+  const missing=1-clamp(G.hp/Math.max(1,G.st.maxHp),0,1);
+  return 0.008+0.24*Math.pow(missing,2.2)+itemEff('medkit')*0.004;
+}
 function killEnemy(e,src){
   if(e.dead)return;e.dead=true;G.kills++;
   if(e.type==='golden'){
@@ -2501,6 +2505,7 @@ function killEnemy(e,src){
       const a=rnd(0,TAU),sp=rnd(45,125);
       if(G.gems.length<420)G.gems.push({x:e.x,y:e.y,v,
         vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-22,ph:rnd(0,TAU)});}
+    G.killsSinceHeart=0;
     G.pickups.push({kind:'heart',x:e.x,y:e.y,v:30,vx:0,vy:-26,ph:0});
     spawnPart('soul',e.x,e.y-5,{vy:-34,life:1.1,size:4.2});
     return;
@@ -2523,8 +2528,16 @@ function killEnemy(e,src){
     const gv=Math.round((e.boss?210:e.elite?34:irnd(1,4))*G.st.goldMul);
     G.pickups.push({kind:'gold',x:e.x,y:e.y,v:gv,vx:rnd(-20,20),vy:rnd(-30,-6),ph:0});
   }
-  if(Math.random()<0.016+itemEff('medkit')*0.004)
+  // mercy hearts (v3.2): the lower the player's HP, the more often
+  // enemies drop health. Curve: 0.8% at full HP rising steeply as HP
+  // falls (~6% at half, ~13% at quarter, ~20% critical). Pity: below
+  // 35% HP, a heart is guaranteed within 40 kills of the last drop.
+  G.killsSinceHeart++;
+  if(Math.random()<heartDropChance()||
+     (G.hp<G.st.maxHp*0.35&&G.killsSinceHeart>=40)){
+    G.killsSinceHeart=0;
     G.pickups.push({kind:'heart',x:e.x,y:e.y,v:22,vx:0,vy:-8,ph:0});
+  }
   if(Math.random()<0.006)
     G.pickups.push({kind:'magnet',x:e.x,y:e.y,v:0,vx:0,vy:-8,ph:0});
   if(e.type==='magmaimp'){fireFX(e.x,e.y,1.6,8);
@@ -2555,6 +2568,7 @@ function killEnemy(e,src){
           v:Math.round((22+G.altars*5)*G.st.goldMul),
           vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-30,ph:rnd(0,TAU)});
       }
+      G.killsSinceHeart=0;
       G.pickups.push({kind:'heart',x:e.x,y:e.y,v:34,vx:0,vy:-26,ph:0});
       for(let i=0;i<22;i++)spawnPart('smoke',e.x+rnd(-26,26),e.y+rnd(-36,14),
         {vx:rnd(-34,34),vy:rnd(-72,-30),life:rnd(0.8,1.6),size:rnd(4.5,9)});
@@ -2591,8 +2605,8 @@ function killEnemy(e,src){
   }
   if(src==='cannonade'&&Math.random()<0.3)
     G.pickups.push({kind:'gold',x:e.x,y:e.y,v:Math.round(6*G.st.goldMul),vx:rnd(-30,30),vy:rnd(-40,-10),ph:0});
-  if(src==='crimsonreaper'&&e.bleed>0)
-    G.pickups.push({kind:'heart',x:e.x,y:e.y,v:7,vx:rnd(-16,16),vy:-14,ph:0});
+  if(src==='crimsonreaper'&&e.bleed>0){G.killsSinceHeart=0;
+    G.pickups.push({kind:'heart',x:e.x,y:e.y,v:7,vx:rnd(-16,16),vy:-14,ph:0});}
 }
 function damagePlayer(dmg,sx,sy){
   if(G.iframe>0||G.screen!=='play')return;
@@ -4646,6 +4660,12 @@ function drawWorld(){
       ctx.drawImage(spr.c,x-spr.w/2,y-spr.h/2,spr.w,spr.h);
     }else{
       const spr=p.kind==='gold'?SPR.misc.coin:p.kind==='heart'?SPR.misc.heart:SPR.misc.magnetPickup;
+      if(p.kind==='heart'&&G.hp<G.st.maxHp*0.3){ // lifeline glow when critical
+        ctx.save();ctx.globalCompositeOperation='lighter';
+        ctx.globalAlpha=0.35+0.3*Math.sin(G.time*7);
+        circ(ctx,x,y,11+2*Math.sin(G.time*7),'rgba(255,92,120,.8)');
+        ctx.restore();
+      }
       ctx.drawImage(spr.c,x-spr.w/2,y-spr.h/2,spr.w,spr.h);
     }
   }
@@ -4930,7 +4950,7 @@ function drawMenu(){
     ctx.drawImage(spr.c,x-spr.w*0.52,y-spr.h*0.52,spr.w*1.04,spr.h*1.04);
   });
   goldPill(8,6);
-  txt('v3.1 EASTER EGGS',W-8,17,7,'rgba(201,184,240,.8)','right',700);
+  txt('v3.2 MERCY HEARTS',W-8,17,7,'rgba(201,184,240,.8)','right',700);
   const c=charDef(),s=stageDef();
   btn(45,128,150,34,'▶  PLAY',()=>startRun(),
     {fs:16,c1:'#3ecf4e',c2:'#1e8a34',glow:'rgba(62,207,78,.6)',border:'#b8ffb0',
@@ -5594,7 +5614,7 @@ window.__mb={
   G,META,WEAPONS,ITEMS,EVOS,CHARS,STAGES,ENEMIES,BOSSES,RARITY,
   startRun,spawnEnemy,damageEnemy,damagePlayer,openChest,openLevelUp,
   genChoices,pickChoice,applyChoice,eligibleEvolutions,computeStats,
-  activateAltar,spawnBoss,nextStage,setupStage,objectiveText,diffScale,
+  activateAltar,spawnBoss,nextStage,setupStage,objectiveText,diffScale,heartDropChance,killEnemy,
   difficultyLabel,mythicPool,addHazard,
   spawnBrassAltar,activateBrassAltar,spawnMetaBoss,spawnGoldenBonk,
   forceBrassAltar:(x,y)=>spawnBrassAltar(
